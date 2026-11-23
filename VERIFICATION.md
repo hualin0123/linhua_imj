@@ -65,6 +65,7 @@
   （跨午夜解析、RMS 不变式、相关性、共模抑制、重采样插值/缺口、名义步长）。
   - 私有方法（`parseSample` / `corrValid` / `resample` / `nominalStep`）通过**反射调用真实代码**，避免为测试改动生产可见性；
   - 共模抑制直接调用抽取的纯方法 `BeamPointingDiff_.differential(...)`，测试**真实代码**而非平行实现。
+- `src/test/java/com/linhua/plot/BeamPointingXYTest.java`：新 CCD x/y 分文件解析（质心归零、t 从 0 起、跨午夜、重复时间戳、BOM、时间戳不一致拒绝）。
 - 运行：`mvn test`（JUnit 4 + surefire）。
 
 ---

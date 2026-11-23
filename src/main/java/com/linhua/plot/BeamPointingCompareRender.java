@@ -4,6 +4,9 @@ import ij.IJ;
 import ij.measure.ResultsTable;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.io.File;
@@ -12,7 +15,6 @@ import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -66,6 +68,10 @@ public class BeamPointingCompareRender {
     private final ResultsTable resultsTable = new ResultsTable();
     private final JCheckBox alignBox = new JCheckBox("对齐中心", false);
     private final JTextField distField = new JTextField(4);
+    /** 仅 X/Y 插件使用：逐序列传播距离；null 时保持旧的单一距离输入框（其他插件行为不变）。 */
+    private String[] perSeriesLabels;
+    private double[] perSeriesDist;
+    private final List<JTextField> perSeriesFields = new ArrayList<>();
     private File outDir;
     private String baseName = "BeamPointing";
 
@@ -89,6 +95,18 @@ public class BeamPointingCompareRender {
     public void setExport(File outDir, String baseName) {
         this.outDir = outDir;
         this.baseName = (baseName == null || baseName.trim().isEmpty()) ? "BeamPointing" : baseName.trim();
+    }
+
+    /**
+     * 仅用于 X/Y 分文件对比：为每条序列设置独立的传播距离(mm)，必须在 {@link #show} 前调用。
+     * 不调用时保持旧的单一传播距离输入框，其他插件行为不受影响。
+     */
+    public void setPerSeriesDistances(String[] labels, double[] distMm) {
+        if (labels == null || distMm == null || labels.length != distMm.length) {
+            throw new IllegalArgumentException("labels 与 distMm 数量必须一致");
+        }
+        this.perSeriesLabels = labels.clone();
+        this.perSeriesDist = distMm.clone();
     }
 
     /** 切换当前展示的序列集合（阶段切换时调用）。 */
@@ -119,39 +137,51 @@ public class BeamPointingCompareRender {
     /** 创建窗口并展示；extraControl 为可选附加控件（如阶段切换器），置于散点图工具条右侧。 */
     public void show(JComponent extraControl) {
         alignBox.setToolTipText("勾选后各序列减去自身质心，便于比较指向抖动");
-        distField.setToolTipText("输入测量面到基准面的传播距离(mm)，回车或失焦后散点 X/Y 转为 μrad（pointing）");
-
-        java.util.function.DoubleSupplier readDist = () -> {
-            try {
-                double v = Double.parseDouble(distField.getText().trim());
-                return v > 0 ? v : 0;
-            } catch (Exception ex) {
-                return 0;
-            }
-        };
+        boolean perSeries = perSeriesDist != null;
+        if (perSeries && perSeriesDist.length != views.size()) {
+            throw new IllegalStateException("传播距离数量(" + perSeriesDist.length
+                    + ")与序列数量(" + views.size() + ")不一致");
+        }
 
         // 对齐中心：重渲染所有图（轨迹/散点）
         alignBox.addActionListener(e -> rerenderAll());
 
-        // 传播距离：仅影响散点与结果表（轨迹恒为 μm）
-        java.util.function.Consumer<Double> applyDist = (dmm) -> {
-            renderScatter(scatter, alignBox.isSelected(), dmm);
-            fillResultsTable(dmm);
-            showResultsTable();
-        };
-        distField.addActionListener(e -> applyDist.accept(readDist.getAsDouble()));
-        distField.addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                applyDist.accept(readDist.getAsDouble());
-            }
-        });
+        if (!perSeries) {
+            distField.setToolTipText("输入测量面到基准面的传播距离(mm)，回车或失焦后散点 X/Y 转为 μrad（pointing）");
+            // 传播距离：仅影响散点与结果表（轨迹恒为 μm）
+            java.util.function.Consumer<Double> applyDist = (dmm) -> {
+                renderScatter(scatter, alignBox.isSelected(), dmm);
+                fillResultsTable(dmm);
+                showResultsTable();
+            };
+            distField.addActionListener(e -> applyDist.accept(readDistValue()));
+            distField.addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusLost(FocusEvent e) {
+                    applyDist.accept(readDistValue());
+                }
+            });
+        }
 
         // 在「存储图形」软盘图标紧后方插入导出图标（与保存同类操作，不挤占右上角）
         scatter.addExportButton(exportTooltip, e -> exportAction.run());
 
         JPanel ctrl = buildControlPanel(extraControl);
         scatter.addTopRightControl(ctrl);
+
+        if (perSeries) {
+            for (int i = 0; i < perSeriesFields.size(); i++) {
+                final boolean report = true;
+                JTextField f = perSeriesFields.get(i);
+                f.addActionListener(e -> applyPerSeriesDist(report));
+                f.addFocusListener(new FocusAdapter() {
+                    @Override
+                    public void focusLost(FocusEvent e) {
+                        applyPerSeriesDist(false);
+                    }
+                });
+            }
+        }
 
         rerenderAll();
         trace.showPlot();
@@ -178,11 +208,44 @@ public class BeamPointingCompareRender {
         panel.add(Box.createHorizontalStrut(4));
         panel.add(separator());
         panel.add(Box.createHorizontalStrut(4));
-        panel.add(new JLabel("传播距离"));
-        panel.add(Box.createHorizontalStrut(4));
-        panel.add(distField);
-        panel.add(Box.createHorizontalStrut(2));
-        panel.add(new JLabel("mm"));
+
+        if (perSeriesDist == null) {
+            panel.add(new JLabel("传播距离"));
+            panel.add(Box.createHorizontalStrut(4));
+            panel.add(distField);
+            panel.add(Box.createHorizontalStrut(2));
+            panel.add(new JLabel("mm"));
+        } else {
+            panel.add(new JLabel("传播距离 mm"));
+            panel.add(Box.createHorizontalStrut(4));
+            // GridLayout 会让所有单元格等宽，长组名会把输入框一起撑宽；用 GridBagLayout 固定输入框列
+            JPanel grid = new JPanel(new GridBagLayout());
+            GridBagConstraints gbc = new GridBagConstraints();
+            gbc.insets = new Insets(2, 2, 2, 2);
+            gbc.anchor = GridBagConstraints.WEST;
+            for (int i = 0; i < perSeriesDist.length; i++) {
+                gbc.gridx = 0;
+                gbc.gridy = i;
+                gbc.weightx = 1.0;
+                gbc.fill = GridBagConstraints.HORIZONTAL;
+                grid.add(new JLabel(perSeriesLabels[i]), gbc);
+
+                JTextField f = new JTextField(
+                        perSeriesDist[i] > 0 ? String.valueOf(perSeriesDist[i]) : "", 6);
+                f.setHorizontalAlignment(JTextField.RIGHT);
+                Dimension fd = new Dimension(50, f.getPreferredSize().height);
+                f.setMinimumSize(fd);
+                f.setPreferredSize(fd);
+                f.setMaximumSize(fd);
+                f.setToolTipText("该组传播距离(mm)，留空或 0 = 不换算为 μrad");
+                perSeriesFields.add(f);
+                gbc.gridx = 1;
+                gbc.weightx = 0;
+                gbc.fill = GridBagConstraints.NONE;
+                grid.add(f, gbc);
+            }
+            panel.add(grid);
+        }
 
         if (extra != null) {
             panel.add(Box.createHorizontalStrut(4));
@@ -204,12 +267,20 @@ public class BeamPointingCompareRender {
 
     private void rerenderAll() {
         boolean al = alignBox.isSelected();
-        double dmm = readDistValue();
         renderTrace(trace, al);
         renderTraceComp(traceX, 0, al);
         renderTraceComp(traceY, 1, al);
-        renderScatter(scatter, al, dmm);
-        fillResultsTable(dmm);
+        if (perSeriesDist == null) {
+            double dmm = readDistValue();
+            renderScatter(scatter, al, dmm);
+            fillResultsTable(dmm);
+        } else {
+            double[] dmm = readPerSeriesDistances(false);
+            if (dmm != null) {
+                renderScatter(scatter, al, dmm);
+                fillResultsTable(dmm);
+            }
+        }
         showResultsTable();
     }
 
@@ -220,6 +291,40 @@ public class BeamPointingCompareRender {
         } catch (Exception ex) {
             return 0;
         }
+    }
+
+    /** 读取逐组距离；要么全部为正，要么全空，否则返回 null（避免散点纵轴混用 μm/μrad）。 */
+    private double[] readPerSeriesDistances(boolean showError) {
+        double[] out = new double[perSeriesFields.size()];
+        int positive = 0;
+        for (int i = 0; i < out.length; i++) {
+            try {
+                double v = Double.parseDouble(perSeriesFields.get(i).getText().trim());
+                out[i] = v > 0 ? v : 0;
+            } catch (Exception ex) {
+                out[i] = 0;
+            }
+            if (out[i] > 0) {
+                positive++;
+            }
+        }
+        if (positive > 0 && positive < out.length) {
+            if (showError) {
+                IJ.error("传播距离", "请为所有 " + out.length + " 组数据都填写传播距离，或全部留空。");
+            }
+            return null;
+        }
+        return out;
+    }
+
+    private void applyPerSeriesDist(boolean showError) {
+        double[] dmm = readPerSeriesDistances(showError);
+        if (dmm == null) {
+            return;
+        }
+        renderScatter(scatter, alignBox.isSelected(), dmm);
+        fillResultsTable(dmm);
+        showResultsTable();
     }
 
     /** 时间轨迹：每序列叠加合成偏移 (r)，align 时减去各自 r 均值。 */
@@ -290,6 +395,48 @@ public class BeamPointingCompareRender {
         p.refresh();
     }
 
+    /** 逐序列传播距离版本：每条曲线用各自的 L 换算为 μrad，散点轴统一为 urad 或 um。 */
+    private void renderScatter(Plot p, boolean align, double[] distMm) {
+        if (distMm == null) {
+            renderScatter(p, align, 0);
+            return;
+        }
+        double[] factor = new double[views.size()];
+        boolean any = false;
+        for (int i = 0; i < factor.length; i++) {
+            double L = i < distMm.length ? distMm[i] : 0;
+            factor[i] = L > 0 ? 1000.0 / L : 1.0;
+            if (L > 0) {
+                any = true;
+            }
+        }
+        p.setXLabel(any ? "Offset X / urad" : "Offset X / um");
+        p.setYLabel(any ? "Offset Y / urad" : "Offset Y / um");
+        p.clearSeriesData();
+        for (int i = 0; i < views.size(); i++) {
+            SeriesView v = views.get(i);
+            List<BeamPointingCore.Sample> s = v.samples;
+            int m = s.size();
+            double[] x = new double[m], y = new double[m];
+            for (int k = 0; k < m; k++) {
+                x[k] = (align ? s.get(k).x - v.xmean : s.get(k).x) * factor[i];
+                y[k] = (align ? s.get(k).y - v.ymean : s.get(k).y) * factor[i];
+            }
+            int shape = SHAPES[i % SHAPES.length];
+            double rmsVal = v.crms * factor[i];
+            String unit = factor[i] != 1.0 ? "urad" : "um";
+            String label = v.name + String.format(" (%.1f %s)", rmsVal, unit);
+            p.addScatter(x, y, withAlpha(v.color, 70), label, shape, false, 4f, 1f);
+        }
+        for (int i = 0; i < views.size(); i++) {
+            SeriesView v = views.get(i);
+            double cx = (align ? 0 : v.xmean) * factor[i];
+            double cy = (align ? 0 : v.ymean) * factor[i];
+            p.addCircle(cx, cy, v.crms * factor[i], v.color);
+        }
+        p.refresh();
+    }
+
     /** 按当前传播距离填充结果表：pointing = 空间 RMS × 1000/L（L<=0 时省略该列），mean offset = 质心偏移。 */
     private void fillResultsTable(double distMm) {
         resultsTable.reset();
@@ -300,6 +447,35 @@ public class BeamPointingCompareRender {
             resultsTable.incrementCounter();
             if (hasDist) {
                 resultsTable.addValue("Pointing/urad", v.crms * 1000.0 / distMm);
+            }
+            resultsTable.addValue("RMS/um", v.crms);
+            resultsTable.addValue("Mean offset/um", posUm);
+            resultsTable.setValue("File", i, v.name);
+        }
+    }
+
+    /** 逐序列距离版本：Pointing 与 L/mm 按各自序列填写，便于导出后复现。 */
+    private void fillResultsTable(double[] distMm) {
+        if (distMm == null) {
+            fillResultsTable(0);
+            return;
+        }
+        resultsTable.reset();
+        boolean hasDist = false;
+        for (double L : distMm) {
+            if (L > 0) {
+                hasDist = true;
+                break;
+            }
+        }
+        for (int i = 0; i < views.size(); i++) {
+            SeriesView v = views.get(i);
+            double posUm = Math.hypot(v.xmean, v.ymean);
+            double L = i < distMm.length ? distMm[i] : 0;
+            resultsTable.incrementCounter();
+            if (hasDist) {
+                resultsTable.addValue("Pointing/urad", BeamPointingCore.pointingUrad(v.crms, L));
+                resultsTable.addValue("L/mm", L);
             }
             resultsTable.addValue("RMS/um", v.crms);
             resultsTable.addValue("Mean offset/um", posUm);

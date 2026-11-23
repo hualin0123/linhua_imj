@@ -28,8 +28,8 @@ import javax.swing.JTextField;
  */
 public class BeamPointing_ implements PlugIn {
 
-    /** 当前散点图的传播距离（mm）；>0 时 X/Y 以 μrad 显示。 */
-    private double distMm = 0;
+    /** 当前散点图的传播距离（mm）；>0 时 X/Y 以 μrad 显示。供 X/Y 分文件入口复用。 */
+    private static double distMm = 0;
 
     /** 统计输出窗口(标题=Beam Pointing)，复用同一窗口避免堆叠。 */
     private static TextWindow bpLogWnd;
@@ -53,8 +53,8 @@ public class BeamPointing_ implements PlugIn {
         }
     }
 
-    /** 图1：偏移随时间变化（X / Y / 合成）。 */
-    private void plotTimeTrace(List<BeamPointingCore.Sample> samples) {
+    /** 图1：偏移随时间变化（X / Y / 合成）。供 X/Y 分文件入口复用。 */
+    public static void plotTimeTrace(List<BeamPointingCore.Sample> samples) {
         int n = samples.size();
         double[] t = new double[n];
         double[] x = new double[n];
@@ -76,8 +76,8 @@ public class BeamPointing_ implements PlugIn {
         plot.showPlot();
     }
 
-    /** 图2：X–Y 散点分布图；右上角可输入传播距离将 X/Y 转为 μrad（pointing）。 */
-    private void plotScatter(BeamPointingCore.Data d, String srcName) {
+    /** 图2：X–Y 散点分布图；右上角可输入传播距离将 X/Y 转为 μrad（pointing）。供 X/Y 分文件入口复用。 */
+    public static void plotScatter(BeamPointingCore.Data d, String srcName) {
         Plot plot = new Plot("Beam Pointing - X-Y Scatter", "Offset X / um", "Offset Y / um");
         PlotUtil.applyStyle(plot, "Offset X / um", "Offset Y / um", 1, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
@@ -113,7 +113,7 @@ public class BeamPointing_ implements PlugIn {
     }
 
     /** 在已有 Plot 上按当前距离重绘散点（μm 或 μrad）。 */
-    private void redrawScatter(Plot plot, BeamPointingCore.Data d, String srcName) {
+    private static void redrawScatter(Plot plot, BeamPointingCore.Data d, String srcName) {
         List<BeamPointingCore.Sample> samples = d.samples;
         int n = samples.size();
         double factor = distMm > 0 ? 1000.0 / distMm : 1.0;
@@ -145,7 +145,7 @@ public class BeamPointing_ implements PlugIn {
     }
 
     /** 将 RMS / position / pointing 输出到 Log（均由散点重算，pointing 需传播距离）。 */
-    private void printStats(BeamPointingCore.Data d) {
+    private static void printStats(BeamPointingCore.Data d) {
         double posUm = BeamPointingCore.positionUm(d.samples);
         double rmsUm = BeamPointingCore.centroidRmsUm(d.samples);
         double pointUrad = BeamPointingCore.pointingUrad(rmsUm, distMm);

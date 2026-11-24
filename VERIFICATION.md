@@ -66,6 +66,8 @@
   - 私有方法（`parseSample` / `corrValid` / `resample` / `nominalStep`）通过**反射调用真实代码**，避免为测试改动生产可见性；
   - 共模抑制直接调用抽取的纯方法 `BeamPointingDiff_.differential(...)`，测试**真实代码**而非平行实现。
 - `src/test/java/com/linhua/plot/BeamPointingXYTest.java`：新 CCD x/y 分文件解析（质心归零、t 从 0 起、跨午夜、重复时间戳、BOM、时间戳不一致拒绝）。
+- `src/test/java/com/linhua/plot/PlotTest.java`：Plot 刻度 `-0` 归一、X 轴标签最近邻查找、默认保存名（§9 改动旧代码须补测试）。
+- `src/test/java/com/linhua/kline/KLineCoreTest.java`：K 线纯逻辑（Excel 日期序列号、操作记录/K线解析、Yahoo chart 解析、均线闭式解与 NaN 断线、带预热均线、月份刻度、日期范围过滤与匹配、价格越界容差）。
 - 运行：`mvn test`（JUnit 4 + surefire）。
 
 ---

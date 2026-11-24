@@ -1,7 +1,7 @@
 # LinHua —— ImageJ 工具集合插件
 
-基于 Maven 的 ImageJ1 插件组。顶层菜单为 `Plugins>LinHua`，下设 `Plot`（作图 / 激光测量）与
-`Gaus`（高斯光束 / ABCD 光路计算）两个子菜单，每个工具放在各自的子目录下。
+基于 Maven 的 ImageJ1 插件组。顶层菜单为 `Plugins>LinHua`，下设 `Plot`（作图 / 激光测量）、
+`Gaus`（高斯光束 / ABCD 光路计算）与 `Trade`（K 线 / 交易标记作图）三个子菜单，每个工具放在各自的子目录下。
 
 > **⚠ 强制阅读（AI 会话）**：读完本 README 后，**必须立即继续阅读并严格遵守** [`VERIFICATION.md`](./VERIFICATION.md)（验证分层、强制机械化测试、领域规则由人确认）。凡改动 `com.linhua.*` 前，须先读完本文件与 `VERIFICATION.md` 并遵守其全部约定；**不得仅凭本 README 开工**。
 
@@ -15,7 +15,7 @@ linhua_imj/
 └── src/main/
     ├── java/com/linhua/
     │   ├── plot/                # 画图模块：通用自绘图表库 + 各 Plot 类功能
-    │   │   ├── Plot.java          #   通用画图库（复原/缩放/平移/导出 PNG·SVG，matplotlib 风格）
+    │   │   ├── Plot.java          #   通用画图库（复原/缩放/平移/导出 PNG·SVG，matplotlib 风格；含 K 线蜡烛图、B/S 交易标记、自定义刻度位置等 API）
     │   │   ├── SvgGraphics.java    #   Graphics2D -> SVG 桥接（Plot 内部使用）
     │   │   ├── PlotUtil.java       #   配色/标记分配、刻度数字格式、统一风格应用、统一文件选择（多选对话框）
     │   │   ├── BeamPointing_.java  #   功能：Beam Pointing 单次测量（X–Y 散点标 RMS 圈；右上角可输入传播距离转 μrad）
@@ -35,13 +35,17 @@ linhua_imj/
     │   │   ├── Spectrum_.java      #   功能：光谱（min-max 归一化）
     │   │   ├── Absorption_.java    #   功能：吸收效率/吸收功率密度 + 写回 x4、π偏+σ偏
     │   │   └── Pabs_lnG_.java      #   功能：吸收截面/荧光寿命拟合 + 写回 Pabs/G/lnG
+    │   ├── kline/                # K 线 / 交易标记模块（菜单 Plugins>LinHua>Trade，详见「KLine 模块」）
+    │   │   ├── KLineTrade_.java    #   功能：读 Excel 操作记录 + 多源抓日K + 蜡烛图/MA/B 标记作图（带抓取进度框）
+    │   │   ├── QuoteFetcher.java   #   多数据源抓数：东方财富 → Yahoo → Python 通道 → 本地缓存；按年份段缓存
+    │   │   └── KLineCore.java      #   纯逻辑核心：Excel 日期序列号、操作/K线解析、均线(带预热)、月份刻度、日期匹配
     │   ├── fit/                  # 曲线拟合
     │   │   ├── CurveFitter.java    #   通用 Levenberg–Marquardt 非线性最小二乘
     │   │   └── Models.java         #   gaussian / sech2 / small_G / Pabs_lnG 模型
     │   ├── gaus/                # 高斯光束 / ABCD 矩阵光路（菜单 Plugins>LinHua>Gaus，详见「Gaus 模块」）
     │   │   ├── GausCore.java      #   纯 Java 计算内核：复 q 参数、ABCD 元件/级联、稳定性判据、腰斑/曲率反解
     │   │   ├── GausUtil.java      #   稳定区间、求根等共用工具
-    │   │   ├── abcd1~5 / abcdx / abcd_compose      #   各腔型 ABCD 矩阵扫描与组合（腰斑 w0、稳定区、焦距）
+    │   │   ├── abcd1-5 / abcdx / abcd_compose      #   各腔型 ABCD 矩阵扫描与组合（腰斑 w0、稳定区、焦距）
     │   │   ├── collimate / propagate / propagate1 / transform   #   准直、自由传播、透镜变换
     │   │   ├── lens_eq / lens_eq1 / lens_eq2      #   等效透镜/反射镜求解 Z1、Z2
     │   │   ├── matching / matching1               #   模匹配四解（含随焦距 F 的变化）
@@ -53,7 +57,7 @@ linhua_imj/
     │   └── <yourtool>/          # 今后新增工具：在此加子目录
     │       └── Xxx_.java
     └── resources/
-        └── plugins.config        # 菜单清单（Plugins>LinHua>Plot、Plugins>LinHua>Gaus）
+        └── plugins.config        # 菜单清单（Plugins>LinHua>Plot / Gaus / Trade）
 ```
 
 ## 作图插件 UI 规范（Plot 风格）
@@ -114,6 +118,20 @@ linhua_imj/
 
 > 以上约定若后续调整，请同步更新本节，保持"规范"与代码一致。
 
+### 7b. Plot.java 扩展绘图 API（K 线插件引入，可供复用）
+
+`Plot.java` 在通用折线/散点/矩形/圆之外，新增以下 API（均由 `KLineTrade_` 使用，细节见「KLine 模块」）：
+
+- `addCandlestick(x, open, close, high, low, upColor, downColor, bodyWidthRatio, label)`：蜡烛图，影线+实体，宽度按相邻间距自适应。
+- `addTradeMarker(x, y, text, bg, fg)`：圆角方块(文字)+下方向倒三角，三角尖端精确指向数据点 (x,y)；用于 B/S 买卖点。
+- `setXTicks(double[])` / `setXTickLabels(Map)` / `setXEndLabel(String)`：自定义 X 刻度位置与标签（如每月开头、跨年带年份），末端标签独立指定并做边界钳制。
+- `setLeftMargin(int)` / `setTopMargin(int)`：刻度/标题字号较大时增大边距避免裁切。
+- `setSaveName(String)`：保存对话框默认文件名（默认 `figure`），各插件可覆盖。
+- `setXTickLabels` 的标签查找走 `lookupXTickLabel`（取整+最近邻钳制），避免浮点刻度匹配不上导致显示数值而非标签。
+
+> 以上 API 的渲染逻辑归 UI 层（按 `VERIFICATION.md` §7 豁免单测），但其数据准备（月份刻度、均线预热等）
+> 必须是 `KLineCore` 中的纯函数并配合成数据单测；**不得把计算塞进渲染代码**。
+
 ### 8. Beam Pointing Differential —— 时间对齐与缺口处理
 
 `BeamPointingDiff_` 取「参考臂（无器件）」与「测量臂（含被测元件）」两组同步采集的 CSV，
@@ -137,7 +155,7 @@ linhua_imj/
 > 自身的原始指向漂移时，用 `BeamPointing_` 单文件作图即可（同样跨午夜安全）。
 
 > **调参**：`ALIGN_TOL`、`GAP_FACTOR` 为 `BeamPointingDiff_` 内 `private static final` 常量；
-> 若正常采样抖动很大（间隔偶尔到 2~3 倍均值），把 `GAP_FACTOR` 调大（如 5）可避免误判缺口。
+> 若正常采样抖动很大（间隔偶尔到 2 至 3 倍均值），把 `GAP_FACTOR` 调大（如 5）可避免误判缺口。
 
 ### 9. CSV 时间戳解析（含日期、可跨午夜）
 
@@ -204,6 +222,51 @@ X/Y 各减自身质心得到相对偏移，`t` 以本次测量首帧为 0 秒，
   - `matching` / `matching1`：模匹配四解（含随焦距 F 的变化曲线）；
   - `multipass` / `multipass1`：多程腔（单程矩阵 N 次幂，逐程解 q）。
 - 新增命令时记得在 `plugins.config` 加一行，格式见下节。
+
+## KLine 模块（K 线 / 交易标记作图）
+
+菜单 `Plugins>LinHua>Trade>K-Line Trades`（`com.linhua.kline.KLineTrade_`）。读取 Excel 操作记录，
+联网抓取标的日 K，绘制蜡烛图 + MA5/10/20/60 + 买入点 B 标记，复用 `plot/Plot.java` 的工具栏
+（复原/缩放/平移/导出 PNG·SVG）。
+
+### 输入约定
+
+- **Excel 列顺序**（第一行为表头，空行自动跳过）：`日期 | 股票名称 | 单价 | 股数 | 金额`。
+  日期为 **Excel 序列号**（如 46255 = 2026-08-21），`KLineCore.excelSerialToIso` 用 1899-12-30 基准换算；
+  serial 1 至 59 因 Excel 闰年 bug 与该基准差一天，本项目数据均在 serial>60，不受影响。
+- **方向**：当前表格无方向列，21 笔记录**全部按买入**处理，图上标 `B`。若要支持卖出需扩展表格加方向列。
+- **对话框**：股票代码（默认 MSTR）、起止日期 `yyyyMMdd`、「仅用缓存(断网)」复选框。
+
+### 数据源与缓存（重要）
+
+- 多源 fallback 顺序：**东方财富**（secid=105.美股，fqt=0 不复权）→ **Yahoo Finance chart API**
+  → **Python 通道**（调本机 `python` 标准库 urllib，应对 Java 直连在代理/VPN 下被拒）→ **本地缓存**。
+- **缓存按年份段**：抓「所选年份及前一年」（如选 2026 则抓 2025-01-01 至 2026-12-31），缓存文件位于用户主目录下的 `.linhua/kline/`，命名为 `<SYMBOL>_<year>.csv`（统一格式 `date,open,close,high,low,volume`）。
+  前一年既是 MA60 的预热数据，也让同一年内任意日期范围复用同一缓存。
+  ⚠️ 不要抓 1990 至 2099 全量：响应体过大在 VPN 下会被截断（`Unexpected end of file from server`）。
+- 画图时 `filterBars` 按用户所选日期**本地过滤**，因此缓存与所选起止日解耦，不会出现「选了 6 月却从 8 月画」。
+- 抓取期间显示**模态进度框**（SwingWorker 后台抓数），避免用户误以为卡死。
+
+### 作图规则（与雪球 COIN 图对齐的领域约定）
+
+- **蜡烛图**：红涨绿跌（A 股习惯），宽度按相邻 K 线间距自适应。
+- **均线预热**：MA 在**完整历史（含前一年）**上计算，再截取显示窗口的 MA 值（`maWithWarmup`），
+  因此 MA5/10/20/60 **从第一根 K 线就有值、布满全图**。⚠️ 切勿只在裁剪后的窗口上算均线，
+  否则 MA60 前 59 根无值、曲线偏右——这是本次修复的真实 bug。
+- **B 标记**：圆角方块(白字 B) + 下方倒三角，三角尖端精确指向**成交价** `t.price`（不是当日最低价）。
+- **横轴刻度**：每月第一个交易日一个刻度；首月与跨年(1 月)显示 `YYYY/MM`，其余只显示 `MM`
+  （`monthTicks` 纯函数，如 `2026/06, 07, 08, …, 2023/01, 02`）。
+- **标题/轴**：标题为股票名，字号与轴标题一致并加粗；X 轴标签 `Date`，Y 轴 `USD` 两位小数。
+- **默认保存名**：`figure`（`Plot.saveName`，各插件可 `setSaveName` 覆盖；K 线插件用股票代码）。
+
+### 纯逻辑与测试
+
+`KLineCore.java` 是不依赖 UI / 网络 / 第三方库的纯函数集合（日期换算、表格与 K 线解析、
+MA 含预热、月份刻度、日期过滤与匹配），全部按 `VERIFICATION.md` 配合成数据单测
+（`KLineCoreTest`）；`Plot.java` 改动另配 `PlotTest`（刻度 `-0`、X 标签查找、保存名）。
+
+> **领域规则需人确认**：成交价与日 K 高低价的口径（不复权 fqt=0 已验证 21 笔中 20 笔落在当日区间内，
+> 1 笔越界视为盘前盘后/源差异，Log 告警但照常标记）。若数据源复权方式改变须重新确认。
 
 ## 新增一个工具
 

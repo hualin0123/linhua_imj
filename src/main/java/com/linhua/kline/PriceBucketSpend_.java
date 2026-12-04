@@ -77,12 +77,12 @@ public class PriceBucketSpend_ implements PlugIn {
                              PriceBucketCore.Result result) {
         String xLabel = "Buy Price (USD/share)";
         String yLabel = "Spent (USD)";
-        Plot plot = new Plot(stockName(table, excel), xLabel, yLabel);
+        Plot plot = new Plot(KLineCore.stockName(table, excel), xLabel, yLabel);
         PlotUtil.applyStyle(plot, xLabel, yLabel, 0, 0,
                 Plot.LEGEND_UPPER_RIGHT, false, false, true);
         plot.setDrawTitle(true);
         plot.setLegend(false);
-        plot.setSaveName("price-bucket-spend");
+        plot.setSaveName(KLineCore.stockName(table, excel) + "_price-bucket-spend");
         plot.setLeftMargin(95);
         plot.setTopMargin(30);
 
@@ -132,12 +132,12 @@ public class PriceBucketSpend_ implements PlugIn {
         }
         String xLabel = "All Trades";
         String yLabel = "Buy Price (USD/share)";
-        Plot plot = new Plot(stockName(table, excel), xLabel, yLabel);
+        Plot plot = new Plot(KLineCore.stockName(table, excel), xLabel, yLabel);
         PlotUtil.applyStyle(plot, xLabel, yLabel, 0, 0,
                 Plot.LEGEND_UPPER_RIGHT, false, false, true);
         plot.setDrawTitle(true);
         plot.setLegend(false);
-        plot.setSaveName("price-box-plot");
+        plot.setSaveName(KLineCore.stockName(table, excel) + "_price-box-plot");
         plot.setLeftMargin(95);
         plot.setTopMargin(30);
         plot.setXLim(0.0, 1.6);
@@ -257,18 +257,6 @@ public class PriceBucketSpend_ implements PlugIn {
                 + ", outliers=" + s.outliers.length
                 + ", dots=" + scatterX.size()
                 + ", per-dot=" + (dollarsPerPoint > 0 ? PriceBucketCore.money(dollarsPerPoint) : "1 trade"));
-    }
-
-    private static String stockName(Table table, File excel) {
-        for (int r = 1; r < table.rowCount(); r++) {
-            String name = table.cell(r, 1).trim();
-            if (!name.isEmpty()) {
-                return name;
-            }
-        }
-        String name = excel.getName();
-        int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(0, dot) : name;
     }
 
     private static String tickLabel(double value) {

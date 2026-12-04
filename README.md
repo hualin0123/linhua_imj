@@ -257,7 +257,7 @@ X/Y 各减自身质心得到相对偏移，`t` 以本次测量首帧为 0 秒，
 - **横轴刻度**：每月第一个交易日一个刻度；首月与跨年(1 月)显示 `YYYY/MM`，其余只显示 `MM`
   （`monthTicks` 纯函数，如 `2026/06, 07, 08, …, 2023/01, 02`）。
 - **标题/轴**：标题为股票名，字号与轴标题一致并加粗；X 轴标签 `Date`，Y 轴 `USD` 两位小数。
-- **默认保存名**：`figure`（`Plot.saveName`，各插件可 `setSaveName` 覆盖；K 线插件用股票代码）。
+- **默认保存名**：`figure`（`Plot.saveName`，各插件可 `setSaveName` 覆盖；Trade 插件统一为 `股票名称_图片名称`，前缀取 Excel 股票名称列，如 `MSTR_kline-trade`、`MSTR_price-bucket-spend`、`MSTR_price-box-plot`）。
 
 ### 纯逻辑与测试
 

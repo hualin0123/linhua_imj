@@ -149,7 +149,7 @@ public class KLineTrade_ implements PlugIn {
 
         Plot plot = new Plot(symbol, "Date", "USD");
         PlotUtil.applyStyle(plot, "Date", "USD", 0, 2, Plot.LEGEND_UPPER_LEFT, false, true, true);
-        plot.setSaveName(symbol);             // 保存对话框默认文件名为股票代码
+        plot.setSaveName(KLineCore.stockName(table, excel) + "_kline-trade"); // 默认保存名：股票名称_图片名称
         plot.setDrawTitle(true);              // 标题显示股票名
         plot.setLeftMargin(92);               // 两位小数刻度 + 轴标题留足空间，避免重叠
         plot.setTopMargin(30);                // 标题字号与轴标题一致(18pt)，留足顶部空间

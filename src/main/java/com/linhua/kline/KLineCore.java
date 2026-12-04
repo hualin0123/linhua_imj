@@ -1,5 +1,7 @@
 package com.linhua.kline;
 
+import com.linhua.io.Table;
+import java.io.File;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -122,6 +124,19 @@ public final class KLineCore {
             out.add(new Trade(date, price, shares, amount));
         }
         return out;
+    }
+
+    /** 从表格「股票名称」列取标的名；缺失时退回 Excel 文件名（去扩展名）。 */
+    public static String stockName(Table table, File excel) {
+        for (int r = 1; r < table.rowCount(); r++) {
+            String name = table.cell(r, 1).trim();
+            if (!name.isEmpty()) {
+                return name;
+            }
+        }
+        String name = excel.getName();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
     }
 
     /**

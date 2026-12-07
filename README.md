@@ -305,7 +305,7 @@ MA 含预热、月份刻度、日期过滤与匹配），全部按 `VERIFICATION
 1. 用本机 `javac` 以 `--release 8` 递归编译 `src/main/java` 下的全部 `.java`，
    classpath 指向本地 `ij.jar`。
 2. 把 `src/main/resources/plugins.config` 拷进编译输出目录（jar 根目录需要它来生成菜单）。
-3. 用 `jar` 打成 `LinHua_VyyMMdd.jar`（日期戳为当日 `yyMMdd`）。
+3. 用 `jar` 打成 `LinHua_vyyyyMMdd.jar`（日期戳为当日 `yyyyMMdd`）。
 4. 将 jar 复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins`。
 5. 若 ImageJ 已在运行，重启一次以加载新 jar；菜单 `Plugins>LinHua>Plot` / `Plugins>LinHua>Gaus` 即出现。
 
@@ -345,4 +345,4 @@ run.bat        # Windows（需 Maven + 联网拉取依赖）
 ./run.sh       # Linux / macOS
 ```
 
-生成的 jar 位于 `target/LinHua_VyyMMdd.jar`，放入 ImageJ/Fiji 的 `plugins/` 目录即插即用。
+生成的 jar 位于 `target/LinHua_vyyyyMMdd.jar`，放入 ImageJ/Fiji 的 `plugins/` 目录即插即用。

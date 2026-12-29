@@ -13,7 +13,6 @@ import com.linhua.io.Table;
  */
 public class PulseDuration_ implements PlugIn {
 
-    private static final String X_LABEL = "Time (fs/ps/ns)";
     private static final String Y_LABEL = "Intensity (a.u)";
 
     @Override
@@ -30,17 +29,6 @@ public class PulseDuration_ implements PlugIn {
             }
         }
     }
-
-    static double[] timeUnit(double tMax) {
-        if (tMax <= 2e-12) {
-            return new double[]{1e15, 0};
-        } else if (tMax <= 2e-9) {
-            return new double[]{1e12, 1};
-        }
-        return new double[]{1e9, 2};
-    }
-
-    static final String[] UNITS = {"fs", "ps", "ns"};
 
     private static void plotFile(File f) throws Exception {
         Table t = Table.read(f);
@@ -62,12 +50,12 @@ public class PulseDuration_ implements PlugIn {
                 }
             }
         }
-        double[] u = timeUnit(tMax);
-        double factor = u[0];
-        String unit = UNITS[(int) u[1]];
+        TimeScale ts = TimeScale.forPulseSpan(tMax);
+        String xLabel = ts.axisLabel();
 
-        Plot plot = new Plot(f.getName(), "Time (" + unit + ")", Y_LABEL);
-        PlotUtil.applyStyle(plot, "Time (" + unit + ")", Y_LABEL, 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        Plot plot = new Plot(f.getName(), xLabel, Y_LABEL);
+        PlotUtil.applyStyle(plot, xLabel, Y_LABEL, ts.decimals, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        plot.setXTickStep(ts.tickStep);
 
         double xmin = Double.POSITIVE_INFINITY, xmax = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < nSeries; i++) {
@@ -75,7 +63,7 @@ public class PulseDuration_ implements PlugIn {
             for (int r = 1; r < t.rowCount(); r++) {
                 double xv = t.num(r, 2 * i), yv = t.num(r, 2 * i + 1);
                 if (!Double.isNaN(xv) && !Double.isNaN(yv)) {
-                    Xs.add(xv * factor);
+                    Xs.add(xv * ts.factor);
                     Ys.add(yv);
                 }
             }

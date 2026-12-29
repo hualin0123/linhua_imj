@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import com.linhua.io.Table;
 
 /**
- * 功率稳定性：列按 x1,图例1,x2,图例2,… 交错；按时间跨度自动换算 second/min/hour，
+ * 功率稳定性：列按 x1,图例1,x2,图例2,… 交错；按时间跨度自动换算 s/min/h/d（{@link TimeScale}），
  * 在图例标注每组的 RMS 抖动百分比。复刻 Python _250227_plot_power_stability.py（单文件）。
  */
 public class PowerStability_ implements PlugIn {
@@ -39,33 +39,24 @@ public class PowerStability_ implements PlugIn {
         Color[] colors = PlotUtil.assignColors(nSeries);
         int[] markers = PlotUtil.assignMarkers(nSeries);
 
-        // 时间单位换算（基于最大 X 值）
-        double tMax = Double.NEGATIVE_INFINITY;
+        // 横轴时间跨度决定显示单位（仅绘图层换算，原始读数仍按秒）
+        double tMin = Double.POSITIVE_INFINITY, tMax = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < nSeries; i++) {
             for (int r = 1; r < t.rowCount(); r++) {
                 double v = t.num(r, 2 * i);
-                if (!Double.isNaN(v) && v > tMax) {
-                    tMax = v;
+                if (!Double.isNaN(v)) {
+                    if (v < tMin) tMin = v;
+                    if (v > tMax) tMax = v;
                 }
             }
         }
-        double factor;
-        String unit;
-        if (tMax <= 120) {
-            factor = 1.0;
-            unit = "second";
-        } else if (tMax <= 7200) {
-            factor = 1.0 / 60.0;
-            unit = "min";
-        } else {
-            factor = 1.0 / 3600.0;
-            unit = "hour";
-        }
+        TimeScale ts = TimeScale.forSpan(tMax - tMin);
 
-        String xLabel = "Time (" + unit + ")";
+        String xLabel = ts.axisLabel();
         String yLabel = "Power (W)";
         Plot plot = new Plot(f.getName(), xLabel, yLabel);
-        PlotUtil.applyStyle(plot, xLabel, yLabel, 0, 0, Plot.LEGEND_UPPER_RIGHT, true, false, true);
+        PlotUtil.applyStyle(plot, xLabel, yLabel, ts.decimals, 0, Plot.LEGEND_UPPER_RIGHT, true, false, true);
+        plot.setXTickStep(ts.tickStep);
 
         double xmin = Double.POSITIVE_INFINITY, xmax = Double.NEGATIVE_INFINITY;
         double ymin = Double.POSITIVE_INFINITY, ymax = Double.NEGATIVE_INFINITY;
@@ -75,7 +66,7 @@ public class PowerStability_ implements PlugIn {
             for (int r = 1; r < t.rowCount(); r++) {
                 double xv = t.num(r, xc), yv = t.num(r, yc);
                 if (!Double.isNaN(xv) && !Double.isNaN(yv)) {
-                    Xs.add(xv * factor);
+                    Xs.add(xv * ts.factor);
                     Ys.add(yv);
                 }
             }

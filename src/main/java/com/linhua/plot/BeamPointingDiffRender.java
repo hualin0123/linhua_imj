@@ -163,6 +163,7 @@ public class BeamPointingDiffRender {
     private final Plot timeTrace, offX, offY, scatter;
     private final JTextField distField = new JTextField(4);
     private double distMm = 0;
+    private TimeScale timeScale = TimeScale.forSpan(0);
     private File outDir;
     private String baseName = "BeamPointing";
     private static TextWindow diffLogWnd; // 差分统计输出窗口(标题=Beam Pointing Differential)，复用避免堆叠
@@ -171,14 +172,15 @@ public class BeamPointingDiffRender {
     public BeamPointingDiffRender(DiffResult result) {
         this.result = result;
 
-        timeTrace = new Plot("Beam Pointing (Differential) - Time Trace", "Time / s", "Offset / um");
-        PlotUtil.applyStyle(timeTrace, "Time / s", "Offset / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        // 时间单位由 ensureTimeScale() 按数据跨度在每次渲染时设置（构造器仅给中性初始标签）
+        timeTrace = new Plot("Beam Pointing (Differential) - Time Trace", "Time", "Offset / um");
+        PlotUtil.applyStyle(timeTrace, "Time", "Offset / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
-        offX = new Plot("Beam Pointing (Differential) - Offset X Time Trace", "Time / s", "Offset X / um");
-        PlotUtil.applyStyle(offX, "Time / s", "Offset X / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        offX = new Plot("Beam Pointing (Differential) - Offset X Time Trace", "Time", "Offset X / um");
+        PlotUtil.applyStyle(offX, "Time", "Offset X / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
-        offY = new Plot("Beam Pointing (Differential) - Offset Y Time Trace", "Time / s", "Offset Y / um");
-        PlotUtil.applyStyle(offY, "Time / s", "Offset Y / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        offY = new Plot("Beam Pointing (Differential) - Offset Y Time Trace", "Time", "Offset Y / um");
+        PlotUtil.applyStyle(offY, "Time", "Offset Y / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
         scatter = new Plot("Beam Pointing (Differential) - X-Y Scatter", "Offset X / um", "Offset Y / um");
         PlotUtil.applyStyle(scatter, "Offset X / um", "Offset Y / um", 1, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
@@ -301,6 +303,7 @@ public class BeamPointingDiffRender {
     }
 
     private void rerenderAll() {
+        ensureTimeScale();
         renderTimeTrace();
         renderComp(offX, result.Dx, "Offset X / um", result.measName + "(校准)");
         renderComp(offY, result.Dy, "Offset Y / um", result.measName + "(校准)");
@@ -308,18 +311,46 @@ public class BeamPointingDiffRender {
         printStats();
     }
 
+    /** 按当前差分时间网格跨度确定三张时间轨迹图的显示单位（按全量锁定，不随缩放跳变）。 */
+    private void ensureTimeScale() {
+        double tMin = Double.POSITIVE_INFINITY, tMax = Double.NEGATIVE_INFINITY;
+        if (result != null && result.tg != null) {
+            for (double t : result.tg) {
+                if (Double.isFinite(t)) {
+                    if (t < tMin) tMin = t;
+                    if (t > tMax) tMax = t;
+                }
+            }
+        }
+        timeScale = TimeScale.forSpan(tMax - tMin);
+        for (Plot p : new Plot[]{timeTrace, offX, offY}) {
+            p.setXLabel(timeScale.axisLabel());
+            p.setXTicksDecimals(timeScale.decimals);
+            p.setXTickStep(timeScale.tickStep);
+        }
+    }
+
     private void renderTimeTrace() {
         timeTrace.clearSeriesData();
-        timeTrace.addLine(result.tg, result.Dx, Color.RED, "ΔX");
-        timeTrace.addLine(result.tg, result.Dy, Color.GREEN, "ΔY");
-        timeTrace.addLine(result.tg, result.D, Color.BLUE, "Δ(合成)");
+        double[] t = scaledGrid();
+        timeTrace.addLine(t, result.Dx, Color.RED, "ΔX");
+        timeTrace.addLine(t, result.Dy, Color.GREEN, "ΔY");
+        timeTrace.addLine(t, result.D, Color.BLUE, "Δ(合成)");
         timeTrace.refresh();
     }
 
     private void renderComp(Plot p, double[] comp, String yLabel, String legend) {
         p.clearSeriesData();
-        p.addLine(result.tg, comp, Color.BLUE, legend);
+        p.addLine(scaledGrid(), comp, Color.BLUE, legend);
         p.refresh();
+    }
+
+    private double[] scaledGrid() {
+        double[] t = new double[result.tg.length];
+        for (int i = 0; i < t.length; i++) {
+            t[i] = timeScale.scale(result.tg[i]);
+        }
+        return t;
     }
 
     private void renderScatter() {

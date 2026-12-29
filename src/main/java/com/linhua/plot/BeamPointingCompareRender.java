@@ -64,6 +64,7 @@ public class BeamPointingCompareRender {
     }
 
     private List<SeriesView> views;
+    private TimeScale timeScale = TimeScale.forSpan(0);
     private final Plot trace, traceX, traceY, scatter;
     private final ResultsTable resultsTable = new ResultsTable();
     private final JCheckBox alignBox = new JCheckBox("对齐中心", false);
@@ -80,14 +81,15 @@ public class BeamPointingCompareRender {
     public BeamPointingCompareRender(List<SeriesView> views) {
         this.views = views;
 
-        trace = new Plot("Beam Pointing Compare - Time Trace", "Time / s", "Offset / um");
-        PlotUtil.applyStyle(trace, "Time / s", "Offset / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        // 时间单位由 ensureTimeScale() 按数据跨度在每次渲染时设置（构造器仅给中性初始标签）
+        trace = new Plot("Beam Pointing Compare - Time Trace", "Time", "Offset / um");
+        PlotUtil.applyStyle(trace, "Time", "Offset / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
-        traceX = new Plot("Beam Pointing Compare - Offset X Time Trace", "Time / s", "Offset X / um");
-        PlotUtil.applyStyle(traceX, "Time / s", "Offset X / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        traceX = new Plot("Beam Pointing Compare - Offset X Time Trace", "Time", "Offset X / um");
+        PlotUtil.applyStyle(traceX, "Time", "Offset X / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
-        traceY = new Plot("Beam Pointing Compare - Offset Y Time Trace", "Time / s", "Offset Y / um");
-        PlotUtil.applyStyle(traceY, "Time / s", "Offset Y / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        traceY = new Plot("Beam Pointing Compare - Offset Y Time Trace", "Time", "Offset Y / um");
+        PlotUtil.applyStyle(traceY, "Time", "Offset Y / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
 
         scatter = new Plot("Beam Pointing Compare - X-Y Scatter", "Offset X / um", "Offset Y / um");
         PlotUtil.applyStyle(scatter, "Offset X / um", "Offset Y / um", 1, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
@@ -149,6 +151,7 @@ public class BeamPointingCompareRender {
     public byte[][] renderToPngBytes() throws Exception {
         boolean al = alignBox.isSelected();
         double dmm = readDistValue();
+        ensureTimeScale();
         renderTraceComp(traceX, 0, al);
         renderTraceComp(traceY, 1, al);
         renderScatter(scatter, al, dmm);
@@ -294,6 +297,7 @@ public class BeamPointingCompareRender {
 
     private void rerenderAll() {
         boolean al = alignBox.isSelected();
+        ensureTimeScale();
         renderTrace(trace, al);
         renderTraceComp(traceX, 0, al);
         renderTraceComp(traceY, 1, al);
@@ -354,6 +358,25 @@ public class BeamPointingCompareRender {
         showResultsTable();
     }
 
+    /** 按当前全部序列的时间跨度确定三张时间轨迹图的显示单位（按全量锁定，不随缩放跳变）。 */
+    private void ensureTimeScale() {
+        double tMin = Double.POSITIVE_INFINITY, tMax = Double.NEGATIVE_INFINITY;
+        for (SeriesView v : views) {
+            for (BeamPointingCore.Sample s : v.samples) {
+                if (Double.isFinite(s.t)) {
+                    if (s.t < tMin) tMin = s.t;
+                    if (s.t > tMax) tMax = s.t;
+                }
+            }
+        }
+        timeScale = TimeScale.forSpan(tMax - tMin);
+        for (Plot p : new Plot[]{trace, traceX, traceY}) {
+            p.setXLabel(timeScale.axisLabel());
+            p.setXTicksDecimals(timeScale.decimals);
+            p.setXTickStep(timeScale.tickStep);
+        }
+    }
+
     /** 时间轨迹：每序列叠加合成偏移 (r)，align 时减去各自 r 均值。 */
     private void renderTrace(Plot p, boolean align) {
         p.clearSeriesData();
@@ -362,7 +385,7 @@ public class BeamPointingCompareRender {
             int m = s.size();
             double[] t = new double[m], r = new double[m];
             for (int k = 0; k < m; k++) {
-                t[k] = s.get(k).t;
+                t[k] = timeScale.scale(s.get(k).t);
                 r[k] = align ? s.get(k).r - v.rmean : s.get(k).r;
             }
             p.addLine(t, r, v.color, v.name);
@@ -381,7 +404,7 @@ public class BeamPointingCompareRender {
             for (int k = 0; k < m; k++) {
                 double raw = (which == 0) ? s.get(k).x : s.get(k).y;
                 val[k] = align ? raw - mean : raw;
-                t[k] = s.get(k).t;
+                t[k] = timeScale.scale(s.get(k).t);
             }
             p.addLine(t, val, v.color, v.name);
         }

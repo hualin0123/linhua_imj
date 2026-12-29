@@ -37,6 +37,7 @@
 - AI 不得违背的领域规则，见 `VERIFICATION.md` §3：共模抑制增益恒为 `k=1`、直接逐点相减，不做最小二乘增益拟合；`corr < 0.3` 必须告警；缺口一律置 `NaN`，不插值伪造；时间戳含日期且跨午夜单调递增。
 - KLine 的口径：日 K 取不复权（`fqt=0`）；当前 21 笔操作记录无方向列，全部按买入标 `B`；MA5/10/20/60 必须在含前一年的完整历史上预热，再截取显示窗口；B 标记尖端指向成交价而非当日最低价；缓存只抓所选年份及前一年，不抓 1990 至 2099 全量。
 - 作图 UI：`Plot.java` 自绘图表统一由 `PlotUtil` 配色与标记；图标工具栏只放图标，选项控件放第二条工具条；RMS 抖动值写在图例里并随坐标轴单位动态显示 `um` / `urad`。
+- 时间轴自动单位：由 `AxisScale` / `TimeScale` 的 nice-step 算法按全量跨度决定 `s / min / h / d`（脉冲为 `fs / ps / ns`），**不按固定时长阈值硬切、不随交互缩放跳变**；标题统一 `Time / <unit>`；换算只在绘图层，底层秒制与差分/缺口/统计口径不变。详见 README「作图插件 UI 规范」§11。
 - Gaus 的单位约定与命令分组见 README「Gaus 模块」；新命令要在 `plugins.config` 注册。
 - `deploy.ps1` 的五条防御经验不得回头：注释只用 ASCII 或改成 UTF-8 with BOM；`javac` 输出必须走管道消费；源码清单用 `@文件` 传入；脚本目录用 `$PSCommandPath` 解析；打包前校验 class 数量不为 0。这些来自一次空 jar 事故，详见 README「构建与部署」。
 
@@ -53,7 +54,7 @@
 
 ## 7. 基线、快照与部署约定
 
-- 本仓库没有能力矩阵或黄金快照；回归手段是 `mvn test` 与 `VERIFICATION.md` §5 列出的测试文件。
+- 本仓库没有能力矩阵或黄金快照；回归手段是 `mvn test` 与 `VERIFICATION.md` §5 列出的测试文件（含 `TimeScaleTest` / `AxisScaleTest` 对时间轴自动单位的覆盖）。
 - 改动 `com.linhua.*` 后：`mvn test` 必须通过、静态检查 0 error；打包与部署按 `README.md`「构建与部署（标准方法）」执行，一键脚本为 `deploy.ps1`，本文不重复。
 - 改动 `deploy.ps1` 时须逐条核对 §4 的五条防御经验；部署后确认菜单 `Plugins>LinHua>Plot` / `Gaus` 出现。
 

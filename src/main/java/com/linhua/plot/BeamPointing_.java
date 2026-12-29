@@ -53,23 +53,34 @@ public class BeamPointing_ implements PlugIn {
         }
     }
 
-    /** 图1：偏移随时间变化（X / Y / 合成）。供 X/Y 分文件入口复用。 */
+    /** 图1：偏移随时间变化（X / Y / 合成），横轴按时间跨度自动选 s/min/h/d。供 X/Y 分文件入口复用。 */
     public static void plotTimeTrace(List<BeamPointingCore.Sample> samples) {
         int n = samples.size();
+        double tMin = Double.POSITIVE_INFINITY, tMax = Double.NEGATIVE_INFINITY;
+        for (BeamPointingCore.Sample s : samples) {
+            if (Double.isFinite(s.t)) {
+                if (s.t < tMin) tMin = s.t;
+                if (s.t > tMax) tMax = s.t;
+            }
+        }
+        TimeScale ts = TimeScale.forSpan(tMax - tMin);
+        String xLabel = ts.axisLabel();
+
         double[] t = new double[n];
         double[] x = new double[n];
         double[] y = new double[n];
         double[] r = new double[n];
         for (int i = 0; i < n; i++) {
             BeamPointingCore.Sample s = samples.get(i);
-            t[i] = s.t;
+            t[i] = ts.scale(s.t);
             x[i] = s.x;
             y[i] = s.y;
             r[i] = s.r;
         }
 
-        Plot plot = new Plot("Beam Pointing - Time Trace", "Time / s", "Offset / um");
-        PlotUtil.applyStyle(plot, "Time / s", "Offset / um", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        Plot plot = new Plot("Beam Pointing - Time Trace", xLabel, "Offset / um");
+        PlotUtil.applyStyle(plot, xLabel, "Offset / um", ts.decimals, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        plot.setXTickStep(ts.tickStep);
         plot.addLine(t, x, Color.RED, "Offset X");
         plot.addLine(t, y, Color.GREEN, "Offset Y");
         plot.addLine(t, r, Color.BLUE, "Offset (combined)");

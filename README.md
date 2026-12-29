@@ -22,6 +22,8 @@ linhua_imj/
     │   │   ├── Plot.java          #   通用画图库（复原/缩放/平移/导出 PNG·SVG，matplotlib 风格；含 K 线蜡烛图、B/S 交易标记、自定义刻度位置等 API）
     │   │   ├── SvgGraphics.java    #   Graphics2D -> SVG 桥接（Plot 内部使用）
     │   │   ├── PlotUtil.java       #   配色/标记分配、刻度数字格式、统一风格应用、统一文件选择（多选对话框）
+    │   │   ├── AxisScale.java      #   通用「整齐刻度步长决定单位」引擎（候选步长表 + 单位档 + 小数位/刻度步长；内置 ELAPSED 与 PULSE）
+    │   │   ├── TimeScale.java      #   时间轴换算入口：forSpan（s/min/h/d）与 forPulseSpan（fs/ps/ns），委托 AxisScale
     │   │   ├── BeamPointing_.java  #   功能：Beam Pointing 单次测量（X–Y 散点标 RMS 圈；右上角可输入传播距离转 μrad）
     │   │   ├── BeamPointingXY_.java #   功能：新 CCD x.csv/y.csv 分开导出格式（时间戳配对、质心归零、t 从 0 起；单次作图 + 多激光器对比）
     │   │   ├── BeamPointingCompare_.java #   功能：Beam Pointing 多文件对比（多选对话框，按相对时间叠加，可切换对齐中心、输入传播距离将 X/Y 转 μrad；散点半透明异形、每 run 标 RMS 圈；散点图图例附带 RMS 抖动值，单位随坐标轴动态显示 um/urad）
@@ -93,7 +95,7 @@ linhua_imj/
 
 ### 4. 坐标轴标题
 
-- 格式：`Offset X / urad` 或 `Offset X / um`——**单位直接写在标题里**。
+- 格式：`Offset X / urad` 或 `Offset X / um`——**单位直接写在标题里**；时间轴同理用 `Time / s`、`Time / min` 等（见 §11）。
 - 不要额外追加冗余词（如 `(pointing)`）；标题尽量短。
 
 ### 5. 配色
@@ -206,6 +208,27 @@ X/Y 各减自身质心得到相对偏移，`t` 以本次测量首帧为 0 秒，
 散点按各自 `1000/L` 换算为 μrad，结果表含 `Pointing/urad` 与 `L/mm` 两列；
 距离必须全填或全空，避免散点纵轴混用 μm/μrad。此逐组距离接口仅 X/Y 插件调用，
 其他对比插件仍使用原来的单一传播距离输入框。
+
+### 11. 时间轴自动单位（AxisScale / TimeScale）
+
+时间轨迹图的横轴**不再固定为秒**：按全量数据跨度自动选择便于阅读的时间单位，
+标题统一 `Time / <unit>`（`s` / `min` / `h` / `d`；超短脉冲为 `fs` / `ps` / `ns`），与 `Offset / um` 同风格。
+
+- **算法（nice-step 驱动，非固定时长阈值）**：`AxisScale` 从候选步长表
+  （长时程为 1/2/5/10/15/30 秒及其 60 倍进阶；脉冲为 1/2/5 × 10ⁿ 秒）中选出使刻度数落在
+  3–8 之间的**最大**步长，再由该步长决定显示单位、换算因子、刻度步长与小数位（0–2 位）。
+  单位切换是「刻度数字可读性」的结果，避免 `0/1/2 min` 过粗或 `0/120/240 s` 难读。
+- **入口**：`TimeScale.forSpan(spanSeconds)`（s/min/h/d）与 `TimeScale.forPulseSpan(spanSeconds)`
+  （fs/ps/ns），均为纯函数、委托 `AxisScale`；非法或零跨度回落为最小档。
+  新插件若要自动单位，调用入口后用 `ts.scale(t)` 换算横坐标，并同步
+  `setXLabel(ts.axisLabel())`、`setXTicksDecimals(ts.decimals)`、`setXTickStep(ts.tickStep)`。
+- **缩放行为**：按全量范围**锁定一次**，交互缩放/平移不切换单位（避免拖框时坐标跳变及显示与导出不一致）；
+  `Plot.setXTickStep` 保证自定义步长在缩放/平移时仍动态生成刻度与网格。
+- **仅作用于绘图层**：底层数据、时间对齐、缺口处理、Log 与 `ResultsTable` 一律保持秒制，
+  不改变既有领域口径。
+- **适用范围**：Beam Pointing 全系列（单次 / XY / Compare / Diff / PhaseCompare / PhaseDiff / PPT）、
+  `PowerStability_`、`PulseDuration_` / `PulseDuration1_`。PPT 一键生成的多阶段图各阶段独立 Auto。
+- **测试**：`TimeScaleTest` 与 `AxisScaleTest`（见 `VERIFICATION.md` §5）；调整步长表或单位档须同步补测。
 
 ## Gaus 模块（高斯光束 / ABCD 光路）
 

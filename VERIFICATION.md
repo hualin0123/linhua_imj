@@ -47,7 +47,8 @@
   - **增益恒为 k=1**（两臂为同一束光分光、增益一致，直接 `meas − ref`；不做最小二乘增益拟合）；
   - **corr < 0.3 必须告警**（该轴无可靠共模，差分结果不可信，提醒查光路/参考臂）；
   - **缺口置 NaN 不插值伪造**；
-  - **时间戳含日期、跨午夜单调递增**。
+  - **时间戳含日期、跨午夜单调递增**；
+  - **时间轴自动单位仅作用于绘图层**（`AxisScale` / `TimeScale`）：不得改变秒制存储、差分、缺口处理、Log 与 ResultsTable 口径。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
 ---
@@ -67,6 +68,7 @@
   - 共模抑制直接调用抽取的纯方法 `BeamPointingDiff_.differential(...)`，测试**真实代码**而非平行实现。
 - `src/test/java/com/linhua/plot/BeamPointingXYTest.java`：新 CCD x/y 分文件解析（质心归零、t 从 0 起、跨午夜、重复时间戳、BOM、时间戳不一致拒绝）。
 - `src/test/java/com/linhua/plot/PlotTest.java`：Plot 刻度 `-0` 归一、X 轴标签最近邻查找、默认保存名（§9 改动旧代码须补测试）。
+- `src/test/java/com/linhua/plot/TimeScaleTest.java` / `src/test/java/com/linhua/plot/AxisScaleTest.java`：时间轴自动单位的合成数据测试（跨度→步长/单位/小数位/换算、单调性、边界回落、fs/ps/ns 脉冲档、自定义量纲复用）。
 - `src/test/java/com/linhua/kline/KLineCoreTest.java`：K 线纯逻辑（Excel 日期序列号、操作记录/K线解析、Yahoo chart 解析、均线闭式解与 NaN 断线、带预热均线、月份刻度、日期范围过滤与匹配、价格越界容差）。
 - 运行：`mvn test`（JUnit 4 + surefire）。
 

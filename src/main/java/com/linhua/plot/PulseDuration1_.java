@@ -61,19 +61,20 @@ public class PulseDuration1_ implements PlugIn {
                 }
             }
         }
-        double[] u = PulseDuration_.timeUnit(tMax);
-        double factor = u[0];
-        String unit = PulseDuration_.UNITS[(int) u[1]];
+        TimeScale ts = TimeScale.forPulseSpan(tMax);
+        String unit = ts.unit;
+        String xLabel = ts.axisLabel();
 
-        Plot plot = new Plot(f.getName(), "Time (" + unit + ")", "Intensity (a.u)");
-        PlotUtil.applyStyle(plot, "Time (" + unit + ")", "Intensity (a.u)", 0, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        Plot plot = new Plot(f.getName(), xLabel, "Intensity (a.u)");
+        PlotUtil.applyStyle(plot, xLabel, "Intensity (a.u)", ts.decimals, 1, Plot.LEGEND_UPPER_LEFT, true, false, true);
+        plot.setXTickStep(ts.tickStep);
 
         for (int i = 0; i < nSeries; i++) {
             ArrayList<Double> Xs = new ArrayList<>(), Ys = new ArrayList<>();
             for (int r = 1; r < t.rowCount(); r++) {
                 double xv = t.num(r, 2 * i), yv = t.num(r, 2 * i + 1);
                 if (!Double.isNaN(xv) && !Double.isNaN(yv)) {
-                    Xs.add(xv * factor);
+                    Xs.add(xv * ts.factor);
                     Ys.add(yv);
                 }
             }

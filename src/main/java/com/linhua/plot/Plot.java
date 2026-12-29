@@ -254,6 +254,7 @@ public class Plot extends JPanel {
     private String northAnnotation = null;
     private java.util.Map<Double, String> xTickLabels = null; // X 轴自定义刻度标签（日期等）
     private double[] xTickPositions = null; // 自定义 X 刻度位置（如每月开头）；null=用 niceTicks
+    private double xTickStep = 0; // 自定义 X 刻度步长（数据坐标）；<=0 表示用 niceStep 自动
     private String xEndLabel = null;  // 最后一个 X 刻度强制显示的文字（如截止日期）
     private String saveName = "figure"; // 保存对话框默认文件名（各插件可覆盖，MATLAB/主流软件惯例）
 
@@ -400,6 +401,11 @@ public class Plot extends JPanel {
 
     /** 设置自定义 X 刻度位置（数据坐标）。传 null 恢复自动等间距刻度。 */
     public void setXTicks(double[] positions) { this.xTickPositions = positions; }
+
+    /** 设置自定义 X 刻度步长（数据坐标，缩放/平移时仍按该步长动态生成）；传 null 恢复自动 1/2/5 刻度。 */
+    public void setXTickStep(Double step) {
+        this.xTickStep = (step == null || !(step > 0) || !Double.isFinite(step)) ? 0 : step;
+    }
 
     public void setFontFamily(String family) {
         labelFont = new Font(family, labelFont.getStyle(), labelFont.getSize());
@@ -801,6 +807,9 @@ public class Plot extends JPanel {
     private void drawAxes(Graphics2D g2, int x0, int y0, int x1, int y1) {
         int tl = 5; // 刻度线长度
 
+        double xStep = xTickStep > 0 ? xTickStep : niceStep(xMin, xMax, 6);
+        double yStep = niceStep(yMin, yMax, 6);
+
         // 网格
         if (grid) {
             g2.setFont(tickFont);
@@ -811,7 +820,7 @@ public class Plot extends JPanel {
                     g2.drawLine(px, y0, px, y1);
                 }
             } else {
-                for (double v : niceTicks(xMin, xMax, 6)) {
+                for (double v : xTicks(xStep)) {
                     int px = toPxX(v, x0, x1);
                     g2.drawLine(px, y0, px, y1);
                 }
@@ -835,15 +844,13 @@ public class Plot extends JPanel {
         // 刻度线 + 数字
         g2.setFont(tickFont);
         g2.setColor(Color.BLACK);
-        double xStep = niceStep(xMin, xMax, 6);
-        double yStep = niceStep(yMin, yMax, 6);
         List<Double> xticks = new ArrayList<>();
         if (xTickPositions != null) {
             for (double v : xTickPositions) {
                 xticks.add(v);
             }
         } else {
-            xticks = niceTicks(xMin, xMax, 6);
+            xticks = xTicks(xStep);
         }
         for (int ti = 0; ti < xticks.size(); ti++) {
             double v = xticks.get(ti);
@@ -1224,6 +1231,19 @@ public class Plot extends JPanel {
         List<Double> out = new ArrayList<>();
         double start = Math.ceil(min / step) * step;
         for (double v = start; v <= max + step * 1e-9; v += step) {
+            out.add(v);
+        }
+        return out;
+    }
+
+    /** 按当前 X 范围与给定步长生成刻度（自定义步长时仍随缩放/平移动态更新）。 */
+    private List<Double> xTicks(double step) {
+        if (!(step > 0) || !Double.isFinite(step)) {
+            return niceTicks(xMin, xMax, 6);
+        }
+        List<Double> out = new ArrayList<>();
+        double start = Math.ceil(xMin / step) * step;
+        for (double v = start; v <= xMax + step * 1e-9; v += step) {
             out.add(v);
         }
         return out;

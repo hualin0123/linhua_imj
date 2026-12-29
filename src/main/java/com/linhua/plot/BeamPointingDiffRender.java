@@ -166,6 +166,7 @@ public class BeamPointingDiffRender {
     private File outDir;
     private String baseName = "BeamPointing";
     private static TextWindow diffLogWnd; // 差分统计输出窗口(标题=Beam Pointing Differential)，复用避免堆叠
+    private boolean statsWindowEnabled = true; // 一键批量生成时可关闭，避免逐阶段弹统计窗
 
     public BeamPointingDiffRender(DiffResult result) {
         this.result = result;
@@ -208,6 +209,16 @@ public class BeamPointingDiffRender {
 
     public void setDistance(double mm) {
         this.distMm = mm > 0 ? mm : 0;
+    }
+
+    /** 是否弹出差分统计 TextWindow（默认 true 保持原有插件行为；一键批量生成时置 false）。 */
+    public void setStatsWindowEnabled(boolean enabled) {
+        this.statsWindowEnabled = enabled;
+    }
+
+    /** 离屏渲染并返回 {scatter, offsetX, offsetY} 三张 2× PNG 字节（需先 {@link #rebind}）；不弹窗、不写磁盘。 */
+    public byte[][] renderToPngBytes() throws Exception {
+        return new byte[][]{scatter.pngBytes(), offX.pngBytes(), offY.pngBytes()};
     }
 
     /** 切换当前展示的差分结果（阶段切换时调用）。 */
@@ -345,6 +356,9 @@ public class BeamPointingDiffRender {
     }
 
     private void printStats() {
+        if (!statsWindowEnabled) {
+            return;
+        }
         double rmsUm = result.validSamples.isEmpty() ? Double.NaN : BeamPointingCore.centroidRmsUm(result.validSamples);
         double posUm = result.validSamples.isEmpty() ? Double.NaN : BeamPointingCore.positionUm(result.validSamples);
         double pointUrad = BeamPointingCore.pointingUrad(rmsUm, distMm);

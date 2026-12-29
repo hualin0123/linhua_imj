@@ -1283,11 +1283,30 @@ public class Plot extends JPanel {
 
     /** 将当前图形按 2× 高分辨率导出为 PNG 到指定文件（无对话框），供批量导出使用。 */
     public void savePng(File f) throws Exception {
-        writePng(f);
+        try (java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+            writePng(out);
+        }
+    }
+
+    /** 离屏 2× 高分辨率 PNG 字节（不弹窗、不写磁盘；canvas 尺寸与原 720×540 图形窗口一致 → 1408×922）。 */
+    public byte[] pngBytes() throws Exception {
+        setSize(704, 501); // 工具栏 40px，canvas 704×461，2× 后为 1408×922
+        doLayout();
+        resetView();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        writePng(bos);
+        return bos.toByteArray();
+    }
+
+    /** 2× 高分辨率 PNG 写入到文件（屏幕「存储图形」共用）。 */
+    private void writePng(File f) throws Exception {
+        try (java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+            writePng(out);
+        }
     }
 
     /** 2× 高分辨率 PNG 写入（屏幕「存储图形」与批量导出共用）。 */
-    private void writePng(File f) throws Exception {
+    private void writePng(java.io.OutputStream out) throws Exception {
         int scale = 2; // 高分辨率：屏幕尺寸的 2 倍
         int w = canvas.getWidth() * scale;
         int h = canvas.getHeight() * scale;
@@ -1296,7 +1315,7 @@ public class Plot extends JPanel {
         g2.scale(scale, scale);
         canvas.drawPlot(g2, canvas.getWidth(), canvas.getHeight());
         g2.dispose();
-        ImageIO.write(img, "png", f);
+        ImageIO.write(img, "png", out);
     }
 
     /** 矢量 SVG 写入。 */

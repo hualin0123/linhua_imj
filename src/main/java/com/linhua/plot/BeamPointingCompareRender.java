@@ -74,6 +74,8 @@ public class BeamPointingCompareRender {
     private final List<JTextField> perSeriesFields = new ArrayList<>();
     private File outDir;
     private String baseName = "BeamPointing";
+    /** 是否弹出「Beam Pointing Compare」结果表（默认 true 保持原有插件行为；一键批量生成时置 false）。 */
+    private boolean resultsTableEnabled = true;
 
     public BeamPointingCompareRender(List<SeriesView> views) {
         this.views = views;
@@ -126,6 +128,31 @@ public class BeamPointingCompareRender {
         if (traceX != null) traceX.setLegendTitle(label);
         if (traceY != null) traceY.setLegendTitle(label);
         if (scatter != null) scatter.setLegendTitle(label);
+    }
+
+    /** 供一键批量生成设置「对齐中心」（默认 false）。 */
+    public void setAlignCenter(boolean align) {
+        alignBox.setSelected(align);
+    }
+
+    /** 供一键批量生成设置传播距离(mm)：<=0 表示不换算，保持 um。 */
+    public void setDistanceMm(double mm) {
+        distField.setText(mm > 0 ? String.valueOf(mm) : "");
+    }
+
+    /** 是否弹出「Beam Pointing Compare」结果表；默认 true，一键批量生成时置 false。 */
+    public void setResultsTableEnabled(boolean enabled) {
+        this.resultsTableEnabled = enabled;
+    }
+
+    /** 离屏渲染并返回 {scatter, offsetX, offsetY} 三张 2× PNG 字节；不弹窗、不写磁盘、不弹 ResultsTable。 */
+    public byte[][] renderToPngBytes() throws Exception {
+        boolean al = alignBox.isSelected();
+        double dmm = readDistValue();
+        renderTraceComp(traceX, 0, al);
+        renderTraceComp(traceY, 1, al);
+        renderScatter(scatter, al, dmm);
+        return new byte[][]{scatter.pngBytes(), traceX.pngBytes(), traceY.pngBytes()};
     }
 
     /** 下载箭头（导出图标）的行为：默认导出当前阶段，可改为导出全部阶段。 */
@@ -484,6 +511,9 @@ public class BeamPointingCompareRender {
     }
 
     private void showResultsTable() {
+        if (!resultsTableEnabled) {
+            return;
+        }
         resultsTable.show("Beam Pointing Compare");
     }
 
